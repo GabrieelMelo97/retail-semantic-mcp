@@ -1,0 +1,22 @@
+select
+    snapshot_date,
+    product_id,
+    sku,
+    product_name,
+    category,
+    brand,
+    warehouse_region,
+    on_hand_units,
+    in_transit_units,
+    reorder_point_units,
+    supplier_lead_time_days,
+    unit_cogs,
+    inventory_on_hand_value,
+    avg_daily_units_14d,
+    avg_net_unit_price_14d,
+    days_of_inventory_on_hand,
+    stockout_risk_tier,
+    projected_shortfall_units,
+    stockout_revenue_at_risk,
+    recommended_reorder_units
+from {{ ref('int_inventory_stockout_risk') }}

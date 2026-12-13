@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: raw_retail
+    description: "Raw omnichannel retail landing tables (GCS Parquet / BigQuery raw dataset)."
+    schema: raw_retail
+    tables:
+      - name: products
+        description: "Product catalog with SKU, category, brand, list price, and unit COGS."
+      - name: channels
+        description: "Sales channels (Web Direct, Mobile App, Marketplace, Physical Store) and commission rates."
+      - name: orders
+        description: "Raw order header records (may contain duplicate ingestion events)."
+      - name: order_items
+        description: "Order line-item records with quantity, discounts, shipping subsidies, and COGS."
+      - name: returns
+        description: "Customer product return and refund events."
+      - name: daily_inventory
+        description: "Periodic daily warehouse inventory snapshots per SKU."

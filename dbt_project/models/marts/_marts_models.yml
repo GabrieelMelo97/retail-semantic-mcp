@@ -1,0 +1,204 @@
+version: 2
+
+models:
+  - name: dim_products
+    description: "Conformed product dimension with target gross margin percentage."
+    columns:
+      - name: product_id
+        data_type: varchar
+        tests: [unique, not_null]
+      - name: sku
+        data_type: varchar
+        tests: [unique, not_null]
+      - name: product_name
+        data_type: varchar
+      - name: category
+        data_type: varchar
+      - name: brand
+        data_type: varchar
+      - name: list_price
+        data_type: double
+      - name: unit_cogs
+        data_type: double
+      - name: target_gross_margin_pct
+        data_type: double
+      - name: updated_at
+        data_type: timestamp
+
+  - name: dim_channels
+    description: "Conformed omnichannel sales dimension (Web, App, Marketplace, Physical Store)."
+    columns:
+      - name: channel_id
+        data_type: varchar
+        tests: [unique, not_null]
+      - name: channel_name
+        data_type: varchar
+        tests: [not_null]
+      - name: channel_type
+        data_type: varchar
+      - name: region
+        data_type: varchar
+      - name: commission_rate
+        data_type: double
+
+  - name: fct_order_items
+    description: >-
+      Canonical order line-item fact table (grain: 1 row per order_item_id).
+      Backing table for the Retail Margin & Revenue dbt Semantic Layer.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: order_item_id
+        data_type: varchar
+        tests: [unique, not_null]
+      - name: order_id
+        data_type: varchar
+        tests: [not_null]
+      - name: customer_id
+        data_type: varchar
+        tests: [not_null]
+      - name: order_date
+        data_type: date
+        tests: [not_null]
+      - name: order_status
+        data_type: varchar
+        tests: [not_null]
+      - name: channel_id
+        data_type: varchar
+        tests: [not_null]
+      - name: channel_name
+        data_type: varchar
+        tests: [not_null]
+      - name: channel_type
+        data_type: varchar
+        tests: [not_null]
+      - name: region
+        data_type: varchar
+        tests: [not_null]
+      - name: product_id
+        data_type: varchar
+        tests: [not_null]
+      - name: sku
+        data_type: varchar
+        tests: [not_null]
+      - name: product_name
+        data_type: varchar
+        tests: [not_null]
+      - name: category
+        data_type: varchar
+        tests: [not_null]
+      - name: brand
+        data_type: varchar
+        tests: [not_null]
+      - name: quantity
+        data_type: integer
+        tests: [not_null]
+      - name: returned_quantity
+        data_type: integer
+        tests: [not_null]
+      - name: primary_return_reason
+        data_type: varchar
+      - name: is_completed
+        data_type: integer
+        tests: [not_null]
+      - name: is_returned
+        data_type: integer
+        tests: [not_null]
+      - name: gross_merchandise_value
+        data_type: double
+        tests: [not_null]
+      - name: discount_amount
+        data_type: double
+        tests: [not_null]
+      - name: refund_amount
+        data_type: double
+        tests: [not_null]
+      - name: net_revenue
+        data_type: double
+        tests: [not_null]
+      - name: total_cogs
+        data_type: double
+        tests: [not_null]
+      - name: channel_commission
+        data_type: double
+        tests: [not_null]
+      - name: shipping_subsidy
+        data_type: double
+        tests: [not_null]
+      - name: gross_profit
+        data_type: double
+        tests: [not_null]
+      - name: contribution_margin
+        data_type: double
+        tests: [not_null]
+
+  - name: fct_daily_inventory
+    description: >-
+      Periodic snapshot fact table (grain: 1 row per snapshot_date x product_id)
+      backing Inventory Health & Stockout Risk semantic metrics.
+    columns:
+      - name: snapshot_date
+        tests: [not_null]
+      - name: product_id
+        tests: [not_null]
+      - name: stockout_risk_tier
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["critical", "warning", "healthy"]
+
+  - name: mart_channel_margin_daily
+    description: "Pre-aggregated daily omnichannel margin mart for fast BI dashboards."
+    columns:
+      - name: order_date
+        tests: [not_null]
+      - name: channel_name
+        tests: [not_null]
+      - name: category
+        tests: [not_null]
+
+unit_tests:
+  - name: test_order_item_economics_cancelled_and_returned
+    description: >-
+      Verify that cancelled orders yield 0 net revenue and 0 contribution margin,
+      while completed orders with partial returns deduct refunds, COGS, commission, and subsidy accurately.
+    model: int_order_item_economics
+    given:
+      - input: ref('stg_order_items')
+        rows:
+          - {order_item_id: 'OIT-1', order_id: 'ORD-1', product_id: 'PRD-1', quantity: 2, unit_list_price: 100.0, discount_amount: 20.0, shipping_subsidy: 10.0, unit_cogs: 40.0}
+          - {order_item_id: 'OIT-2', order_id: 'ORD-2', product_id: 'PRD-1', quantity: 1, unit_list_price: 100.0, discount_amount: 10.0, shipping_subsidy: 5.0, unit_cogs: 40.0}
+      - input: ref('stg_orders')
+        rows:
+          - {order_id: 'ORD-1', customer_id: 'C1', channel_id: 'CH-1', order_date: '2026-11-01', order_timestamp: '2026-11-01 10:00:00', order_status: 'completed', ingested_at: '2026-11-01 10:05:00'}
+          - {order_id: 'ORD-2', customer_id: 'C2', channel_id: 'CH-1', order_date: '2026-11-01', order_timestamp: '2026-11-01 11:00:00', order_status: 'cancelled', ingested_at: '2026-11-01 11:05:00'}
+      - input: ref('stg_channels')
+        rows:
+          - {channel_id: 'CH-1', channel_name: 'Marketplace', channel_type: 'partner', region: 'Southeast', commission_rate: 0.10}
+      - input: ref('stg_products')
+        rows:
+          - {product_id: 'PRD-1', sku: 'SKU-1', product_name: 'Test Item', category: 'Apparel', brand: 'UrbanLoom', list_price: 100.0, unit_cogs: 40.0, updated_at: '2026-10-01 00:00:00'}
+      - input: ref('stg_returns')
+        rows:
+          - {return_id: 'RET-1', order_item_id: 'OIT-1', order_id: 'ORD-1', return_date: '2026-11-05', returned_quantity: 1, refund_amount: 90.0, return_reason: 'Size / Fit Issue'}
+    expect:
+      rows:
+        - {order_item_id: 'OIT-1', gross_merchandise_value: 200.0, net_revenue: 90.0, total_cogs: 40.0, channel_commission: 9.0, gross_profit: 50.0, contribution_margin: 31.0}
+        - {order_item_id: 'OIT-2', gross_merchandise_value: 100.0, net_revenue: 0.0, total_cogs: 0.0, channel_commission: 0.0, gross_profit: 0.0, contribution_margin: 0.0}
+
+exposures:
+  - name: retail_semantic_mcp_server
+    label: "Retail Semantic MCP Server"
+    type: application
+    maturity: high
+    description: >-
+      Governed Model Context Protocol (MCP) server exposing dbt semantic metrics,
+      lineage, margin leakage diagnostics, and stockout war-room tools to AI assistants.
+    depends_on:
+      - ref('fct_order_items')
+      - ref('fct_daily_inventory')
+      - ref('mart_channel_margin_daily')
+    owner:
+      name: "Analytics Engineering & Data Platform"
+      email: "gabrielmelo_@outlook.com"

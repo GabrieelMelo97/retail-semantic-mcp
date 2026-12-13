@@ -1,0 +1,127 @@
+models:
+  - name: metricflow_time_spine
+    description: "Daily time spine table required by dbt Semantic Layer / MetricFlow."
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+
+semantic_models:
+  - name: order_items_economics
+    description: >-
+      Order line-item unit economics semantic model. Enforces consistent revenue,
+      return, discount, COGS, and contribution margin calculations across all channels.
+    model: ref('fct_order_items')
+    defaults:
+      agg_time_dimension: order_date
+    entities:
+      - name: order_item
+        type: primary
+        expr: order_item_id
+      - name: order
+        type: foreign
+        expr: order_id
+      - name: product
+        type: foreign
+        expr: product_id
+      - name: channel
+        type: foreign
+        expr: channel_id
+    dimensions:
+      - name: order_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: channel_name
+        type: categorical
+      - name: channel_type
+        type: categorical
+      - name: region
+        type: categorical
+      - name: category
+        type: categorical
+      - name: brand
+        type: categorical
+      - name: order_status
+        type: categorical
+      - name: primary_return_reason
+        type: categorical
+    measures:
+      - name: gmv_measure
+        agg: sum
+        expr: gross_merchandise_value
+      - name: discount_measure
+        agg: sum
+        expr: discount_amount
+      - name: refund_measure
+        agg: sum
+        expr: refund_amount
+      - name: net_revenue_measure
+        agg: sum
+        expr: net_revenue
+      - name: total_cogs_measure
+        agg: sum
+        expr: total_cogs
+      - name: channel_commission_measure
+        agg: sum
+        expr: channel_commission
+      - name: shipping_subsidy_measure
+        agg: sum
+        expr: shipping_subsidy
+      - name: gross_profit_measure
+        agg: sum
+        expr: gross_profit
+      - name: contribution_margin_measure
+        agg: sum
+        expr: contribution_margin
+      - name: completed_orders_measure
+        agg: count_distinct
+        expr: "case when is_completed = 1 then order_id end"
+      - name: completed_units_measure
+        agg: sum
+        expr: "case when is_completed = 1 then quantity else 0 end"
+      - name: returned_units_measure
+        agg: sum
+        expr: returned_quantity
+
+  - name: daily_inventory_health
+    description: >-
+      Periodic snapshot semantic model for SKU inventory valuation, Days of Inventory
+      on Hand (DOH), and projected stockout revenue at risk.
+    model: ref('fct_daily_inventory')
+    defaults:
+      agg_time_dimension: snapshot_date
+    entities:
+      - name: inventory_snapshot
+        type: primary
+        expr: "concat(cast(snapshot_date as varchar), '-', product_id)"
+      - name: product
+        type: foreign
+        expr: product_id
+    dimensions:
+      - name: snapshot_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: category
+        type: categorical
+      - name: brand
+        type: categorical
+      - name: warehouse_region
+        type: categorical
+      - name: stockout_risk_tier
+        type: categorical
+    measures:
+      - name: inventory_on_hand_value_measure
+        agg: sum
+        expr: inventory_on_hand_value
+      - name: stockout_revenue_at_risk_measure
+        agg: sum
+        expr: stockout_revenue_at_risk
+      - name: on_hand_units_measure
+        agg: sum
+        expr: on_hand_units
+      - name: recommended_reorder_units_measure
+        agg: sum
+        expr: recommended_reorder_units

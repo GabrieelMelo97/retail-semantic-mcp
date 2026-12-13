@@ -1,0 +1,77 @@
+name: CI - Quality, dbt Semantic Layer, MCP Evals & Terraform IaC
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  code-data-mcp-quality:
+    name: Python Lint, dbt Build & MCP Eval Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.11 & install dependencies
+        run: uv sync --python 3.11 --extra dev
+
+      - name: Lint Python (ruff)
+        run: uv run ruff check src tests
+
+      - name: Lint dbt SQL (sqlfluff)
+        run: uv run sqlfluff lint dbt_project/models/staging dbt_project/models/intermediate dbt_project/models/marts
+
+      - name: Generate deterministic retail dataset
+        run: |
+          mkdir -p data/warehouse
+          uv run retail-mcp generate-data --seed 42 --days 180
+
+      - name: Run dbt build (models, SCD2 snapshot, contracts, unit & data tests)
+        working-directory: dbt_project
+        run: uv run dbt build --profiles-dir .
+
+      - name: Verify idempotency (second dbt build produces zero errors)
+        working-directory: dbt_project
+        run: uv run dbt build --profiles-dir .
+
+      - name: Run pytest unit, guardrail & MCP eval suite
+        run: uv run pytest
+
+      - name: Generate executive semantic report
+        run: uv run retail-mcp report --output docs/assets/executive_summary.md
+
+  iac-validation:
+    name: Terraform Format, Validate & Trivy Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform format check
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Terraform init & validate (dev)
+        working-directory: infra/terraform/environments/dev
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Run Trivy IaC misconfiguration scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "config"
+          scan-ref: "infra/terraform"
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"

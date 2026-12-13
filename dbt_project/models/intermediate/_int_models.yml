@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: int_order_item_economics
+    description: >-
+      Order line-item unit economics combining orders, items, channels, products, and
+      pre-aggregated returns at 1:1 order_item_id grain to guarantee zero fan-out.
+    columns:
+      - name: order_item_id
+        tests: [unique, not_null]
+      - name: net_revenue
+        tests: [not_null]
+
+  - name: int_inventory_stockout_risk
+    description: >-
+      Daily inventory health enriched with 14-day sales velocity, Days of Inventory on Hand (DOH),
+      risk tier, projected shortfall, and revenue at risk.
+    columns:
+      - name: snapshot_date
+        tests: [not_null]
+      - name: product_id
+        tests: [not_null]
+      - name: stockout_risk_tier
+        tests:
+          - accepted_values:
+              values: ["critical", "warning", "healthy"]

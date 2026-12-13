@@ -1,0 +1,190 @@
+metrics:
+  - name: gmv
+    label: "Gross Merchandise Value (GMV)"
+    description: >-
+      Total gross merchandise value at list price across all order items before discounts,
+      cancellations, and returns. Used by Commercial/Marketing for top-of-funnel demand sizing.
+    type: simple
+    type_params:
+      measure: gmv_measure
+    meta:
+      owner: "Commercial Analytics"
+      unit: "currency_brl"
+      semantic_model: "order_items_economics"
+      caveat: "Includes cancelled orders and pre-discount prices; never use for GAAP/Finance revenue."
+
+  - name: net_revenue
+    label: "Net Revenue"
+    description: >-
+      Canonical Finance revenue from completed orders after subtracting promotional discounts
+      and customer return refunds.
+    type: simple
+    type_params:
+      measure: net_revenue_measure
+    meta:
+      owner: "Finance & FP&A"
+      unit: "currency_brl"
+      semantic_model: "order_items_economics"
+      caveat: "Excludes cancelled orders, discounts, and refunded amounts."
+
+  - name: gross_profit
+    label: "Gross Profit"
+    description: >-
+      Net Revenue minus net Cost of Goods Sold (COGS) for non-returned completed units.
+    type: simple
+    type_params:
+      measure: gross_profit_measure
+    meta:
+      owner: "Finance & FP&A"
+      unit: "currency_brl"
+      semantic_model: "order_items_economics"
+
+  - name: gross_margin_pct
+    label: "Gross Margin (%)"
+    description: >-
+      Ratio of Gross Profit to Net Revenue expressed as a percentage (0-100).
+    type: ratio
+    type_params:
+      numerator: gross_profit
+      denominator: net_revenue
+    meta:
+      owner: "Finance & FP&A"
+      unit: "percentage"
+      semantic_model: "order_items_economics"
+
+  - name: contribution_margin
+    label: "Contribution Margin"
+    description: >-
+      Gross Profit minus channel commissions (e.g., Marketplace 16.5% take rate) and
+      retailer-funded shipping subsidies. True unit-economic profitability per channel.
+    type: simple
+    type_params:
+      measure: contribution_margin_measure
+    meta:
+      owner: "Executive / CFO Office"
+      unit: "currency_brl"
+      semantic_model: "order_items_economics"
+
+  - name: contribution_margin_pct
+    label: "Contribution Margin (%)"
+    description: >-
+      Ratio of Contribution Margin to Net Revenue expressed as a percentage (0-100).
+    type: ratio
+    type_params:
+      numerator: contribution_margin
+      denominator: net_revenue
+    meta:
+      owner: "Executive / CFO Office"
+      unit: "percentage"
+      semantic_model: "order_items_economics"
+
+  - name: return_rate_pct
+    label: "Unit Return Rate (%)"
+    description: >-
+      Percentage of completed units sold that were subsequently returned by customers.
+    type: ratio
+    type_params:
+      numerator: returned_units
+      denominator: completed_units
+    meta:
+      owner: "Operations & Quality"
+      unit: "percentage"
+      semantic_model: "order_items_economics"
+
+  - name: discount_rate_pct
+    label: "Promotional Discount Rate (%)"
+    description: >-
+      Total promotional discounts as a percentage of Gross Merchandise Value (GMV).
+    type: ratio
+    type_params:
+      numerator: total_discounts
+      denominator: gmv
+    meta:
+      owner: "Pricing & Growth"
+      unit: "percentage"
+      semantic_model: "order_items_economics"
+
+  - name: average_order_value
+    label: "Average Order Value (Net AOV)"
+    description: >-
+      Net Revenue divided by distinct completed orders.
+    type: ratio
+    type_params:
+      numerator: net_revenue
+      denominator: completed_orders
+    meta:
+      owner: "Commercial Analytics"
+      unit: "currency_brl"
+      semantic_model: "order_items_economics"
+
+  - name: total_discounts
+    label: "Total Promotional Discounts"
+    description: "Total discount amount granted on completed orders."
+    type: simple
+    type_params:
+      measure: discount_measure
+    meta:
+      owner: "Pricing & Growth"
+      unit: "currency_brl"
+      semantic_model: "order_items_economics"
+
+  - name: returned_units
+    label: "Returned Units"
+    description: "Total product units returned by customers."
+    type: simple
+    type_params:
+      measure: returned_units_measure
+    meta:
+      owner: "Operations & Quality"
+      unit: "count"
+      semantic_model: "order_items_economics"
+
+  - name: completed_units
+    label: "Completed Units Sold"
+    description: "Total product units sold in completed orders."
+    type: simple
+    type_params:
+      measure: completed_units_measure
+    meta:
+      owner: "Operations & Quality"
+      unit: "count"
+      semantic_model: "order_items_economics"
+
+  - name: completed_orders
+    label: "Completed Orders"
+    description: "Distinct count of completed orders (excludes cancelled orders)."
+    type: simple
+    type_params:
+      measure: completed_orders_measure
+    meta:
+      owner: "Commercial Analytics"
+      unit: "count"
+      semantic_model: "order_items_economics"
+
+  - name: stockout_revenue_at_risk
+    label: "Stockout Revenue at Risk"
+    description: >-
+      Projected lost Net Revenue over supplier lead time when on-hand + in-transit inventory
+      cannot cover 14-day sales velocity. Query on the latest snapshot_date to avoid double counting.
+    type: simple
+    type_params:
+      measure: stockout_revenue_at_risk_measure
+    meta:
+      owner: "Supply Chain & Merchandising"
+      unit: "currency_brl"
+      semantic_model: "daily_inventory_health"
+      semi_additive: true
+
+  - name: inventory_on_hand_value
+    label: "Inventory On-Hand Value (COGS)"
+    description: >-
+      Working capital tied up in warehouse inventory valued at unit COGS.
+      Semi-additive metric: always slice or filter by a single snapshot_date.
+    type: simple
+    type_params:
+      measure: inventory_on_hand_value_measure
+    meta:
+      owner: "Supply Chain & Finance"
+      unit: "currency_brl"
+      semantic_model: "daily_inventory_health"
+      semi_additive: true

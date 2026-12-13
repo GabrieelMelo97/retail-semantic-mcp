@@ -1,0 +1,16 @@
+retail_semantic_mcp:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', '../data/warehouse/retail_semantic.duckdb') }}"
+      threads: 4
+    gcp:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT_ID', 'your-gcp-project-id') }}"
+      dataset: "{{ env_var('BQ_DATASET_MARTS', 'retail_marts') }}"
+      location: "{{ env_var('GCP_REGION', 'US') }}"
+      threads: 4
+      timeout_seconds: 300
+      maximum_bytes_billed: 1073741824
