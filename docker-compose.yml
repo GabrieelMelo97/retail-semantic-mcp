@@ -1,0 +1,15 @@
+services:
+  retail-semantic-mcp:
+    build: .
+    container_name: retail-semantic-mcp
+    environment:
+      APP_ENV: local
+      WAREHOUSE_BACKEND: duckdb
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8080
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./dbt_project/target:/app/dbt_project/target
