@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment & Secrets
+.env
+.env.local
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+
+# Local Data & DuckDB
+data/raw/*.parquet
+data/warehouse/*.duckdb
+data/warehouse/*.duckdb.wal
+
+# dbt Artifacts
+dbt_project/target/
+dbt_project/logs/
+dbt_project/dbt_packages/
+
+# Terraform / IaC
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+.terraform.lock.hcl
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
