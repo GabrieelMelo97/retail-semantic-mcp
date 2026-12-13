@@ -3,6 +3,11 @@ version: 2
 models:
   - name: dim_products
     description: "Conformed product dimension with target gross margin percentage."
+    config:
+      group: platform
+      access: public
+      contract:
+        enforced: true
     columns:
       - name: product_id
         data_type: varchar
@@ -27,6 +32,11 @@ models:
 
   - name: dim_channels
     description: "Conformed omnichannel sales dimension (Web, App, Marketplace, Physical Store)."
+    config:
+      group: platform
+      access: public
+      contract:
+        enforced: true
     columns:
       - name: channel_id
         data_type: varchar
@@ -43,9 +53,11 @@ models:
 
   - name: fct_order_items
     description: >-
-      Canonical order line-item fact table (grain: 1 row per order_item_id).
+      Incremental canonical order line-item fact table (grain: 1 row per order_item_id).
       Backing table for the Retail Margin & Revenue dbt Semantic Layer.
     config:
+      group: platform
+      access: public
       contract:
         enforced: true
     columns:
@@ -135,27 +147,177 @@ models:
 
   - name: fct_daily_inventory
     description: >-
-      Periodic snapshot fact table (grain: 1 row per snapshot_date x product_id)
+      Incremental periodic snapshot fact table (grain: 1 row per snapshot_date x product_id x region)
       backing Inventory Health & Stockout Risk semantic metrics.
+    config:
+      group: platform
+      access: public
+      contract:
+        enforced: true
     columns:
       - name: snapshot_date
+        data_type: date
         tests: [not_null]
       - name: product_id
+        data_type: varchar
+        tests: [not_null]
+      - name: sku
+        data_type: varchar
+        tests: [not_null]
+      - name: product_name
+        data_type: varchar
+        tests: [not_null]
+      - name: category
+        data_type: varchar
+        tests: [not_null]
+      - name: brand
+        data_type: varchar
+        tests: [not_null]
+      - name: warehouse_region
+        data_type: varchar
+        tests: [not_null]
+      - name: on_hand_units
+        data_type: integer
+        tests: [not_null]
+      - name: in_transit_units
+        data_type: integer
+        tests: [not_null]
+      - name: reorder_point_units
+        data_type: integer
+        tests: [not_null]
+      - name: supplier_lead_time_days
+        data_type: integer
+        tests: [not_null]
+      - name: unit_cogs
+        data_type: double
+        tests: [not_null]
+      - name: inventory_on_hand_value
+        data_type: double
+        tests: [not_null]
+      - name: avg_daily_units_14d
+        data_type: double
+        tests: [not_null]
+      - name: avg_net_unit_price_14d
+        data_type: double
+        tests: [not_null]
+      - name: days_of_inventory_on_hand
+        data_type: double
         tests: [not_null]
       - name: stockout_risk_tier
+        data_type: varchar
         tests:
           - not_null
           - accepted_values:
-              values: ["critical", "warning", "healthy"]
+              arguments:
+                values: ["critical", "warning", "healthy"]
+      - name: projected_shortfall_units
+        data_type: double
+        tests: [not_null]
+      - name: stockout_revenue_at_risk
+        data_type: double
+        tests: [not_null]
+      - name: recommended_reorder_units
+        data_type: integer
+        tests: [not_null]
 
   - name: mart_channel_margin_daily
     description: "Pre-aggregated daily omnichannel margin mart for fast BI dashboards."
+    config:
+      group: platform
+      access: public
+      contract:
+        enforced: true
     columns:
       - name: order_date
+        data_type: date
         tests: [not_null]
       - name: channel_name
+        data_type: varchar
+        tests: [not_null]
+      - name: channel_type
+        data_type: varchar
+        tests: [not_null]
+      - name: region
+        data_type: varchar
         tests: [not_null]
       - name: category
+        data_type: varchar
+        tests: [not_null]
+      - name: total_orders
+        data_type: bigint
+        tests: [not_null]
+      - name: completed_orders
+        data_type: bigint
+        tests: [not_null]
+      - name: gross_units_sold
+        data_type: bigint
+        tests: [not_null]
+      - name: returned_units
+        data_type: bigint
+        tests: [not_null]
+      - name: gmv
+        data_type: double
+        tests: [not_null]
+      - name: discount_amount
+        data_type: double
+        tests: [not_null]
+      - name: refund_amount
+        data_type: double
+        tests: [not_null]
+      - name: net_revenue
+        data_type: double
+        tests: [not_null]
+      - name: total_cogs
+        data_type: double
+        tests: [not_null]
+      - name: channel_commission
+        data_type: double
+        tests: [not_null]
+      - name: shipping_subsidy
+        data_type: double
+        tests: [not_null]
+      - name: gross_profit
+        data_type: double
+        tests: [not_null]
+      - name: contribution_margin
+        data_type: double
+        tests: [not_null]
+
+  - name: mart_quarantine_records
+    description: >-
+      Write-Audit-Publish (WAP) Dead-Letter Queue capturing raw records rejected due to
+      data quality or referential integrity violations before publishing to marts.
+    config:
+      group: platform
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: source_table
+        data_type: varchar
+        tests: [not_null]
+      - name: record_id
+        data_type: varchar
+        tests: [not_null]
+      - name: rejection_reason
+        data_type: varchar
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - "negative_refund_amount"
+                  - "non_positive_returned_quantity"
+                  - "orphan_order_item_id"
+                  - "negative_on_hand_units"
+                  - "negative_in_transit_units"
+                  - "non_positive_unit_cogs"
+      - name: event_date
+        data_type: date
+      - name: numeric_value
+        data_type: double
+      - name: detected_at
+        data_type: timestamp
         tests: [not_null]
 
 unit_tests:
@@ -194,11 +356,12 @@ exposures:
     maturity: high
     description: >-
       Governed Model Context Protocol (MCP) server exposing dbt semantic metrics,
-      lineage, margin leakage diagnostics, and stockout war-room tools to AI assistants.
+      lineage, margin leakage diagnostics, stockout war-room, and WAP quarantine audit tools.
     depends_on:
       - ref('fct_order_items')
       - ref('fct_daily_inventory')
       - ref('mart_channel_margin_daily')
+      - ref('mart_quarantine_records')
     owner:
       name: "Analytics Engineering & Data Platform"
       email: "gabrielmelo_@outlook.com"

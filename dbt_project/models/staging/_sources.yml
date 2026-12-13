@@ -4,16 +4,25 @@ sources:
   - name: raw_retail
     description: "Raw omnichannel retail landing tables (GCS Parquet / BigQuery raw dataset)."
     schema: raw_retail
+    freshness:
+      warn_after: {count: 24, period: hour}
+      error_after: {count: 48, period: hour}
     tables:
       - name: products
         description: "Product catalog with SKU, category, brand, list price, and unit COGS."
+        loaded_at_field: updated_at
       - name: channels
         description: "Sales channels (Web Direct, Mobile App, Marketplace, Physical Store) and commission rates."
+        freshness: null
       - name: orders
         description: "Raw order header records (may contain duplicate ingestion events)."
+        loaded_at_field: ingested_at
       - name: order_items
         description: "Order line-item records with quantity, discounts, shipping subsidies, and COGS."
+        freshness: null
       - name: returns
-        description: "Customer product return and refund events."
+        description: "Customer product return and refund events (validated via WAP quarantine)."
+        loaded_at_field: return_date
       - name: daily_inventory
-        description: "Periodic daily warehouse inventory snapshots per SKU."
+        description: "Periodic daily warehouse inventory snapshots per SKU (validated via WAP quarantine)."
+        loaded_at_field: snapshot_date

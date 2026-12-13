@@ -53,14 +53,15 @@ flowchart LR
 
 ## 3. MCP Capabilities Exposed to AI Clients
 
-### Governed Tools (7)
+### Governed Tools (8)
 1. `list_metrics` — Discover all governed retail KPIs, owners, formulas, caveats, and allowed dimensions.
 2. `query_metric` — Compile and execute fan-out-safe semantic queries by dimensions, time grain (`day`/`week`/`month`), and filters; returns **compiled SQL** for full auditability.
 3. `compare_metric_periods` — Period-over-Period comparison with absolute delta, % change, and dimensional driver breakdown.
 4. `diagnose_margin_leakage` — Full Gross-to-Net & Contribution Margin waterfall (`GMV → Cancelled → Discounts → Refunds → Net Revenue → COGS → Gross Profit → Commissions → Shipping Subsidies → Contribution Margin`).
 5. `analyze_stockout_risk` — Surfaces `critical` and `warning` SKUs on the latest inventory snapshot, ranked by `stockout_revenue_at_risk (R$)` with DOH and `recommended_reorder_units`.
-6. `inspect_metric_lineage` — Traces upstream dbt DAG lineage and Data Contract enforcement directly from `dbt_project/target/manifest.json`.
-7. `run_governed_sql` — AST-guarded read-only SQL escape hatch restricted to approved `marts` tables with hard row caps.
+6. `audit_quarantined_records` — Audits Write-Audit-Publish (WAP) records rejected into `mart_quarantine_records` (negative refunds, orphan returns, negative stock).
+7. `inspect_metric_lineage` — Traces upstream dbt DAG lineage and Data Contract enforcement directly from `dbt_project/target/manifest.json`.
+8. `run_governed_sql` — AST-guarded read-only SQL escape hatch restricted to approved `marts` tables with hard row caps.
 
 ### Resources (3) & Prompts (2)
 - **Resources:** `semantic://catalog/metrics`, `semantic://catalog/glossary`, `semantic://governance/health`
@@ -77,10 +78,13 @@ All key engineering and FinOps trade-offs are documented in [`docs/adr/`](./docs
 
 ---
 
-## 5. Data Quality, Tests & Real Execution Results
+## 5. Data Quality, Governance & Real Execution Results
 
-- **dbt Build:** **95/95 PASS** (14 models, 1 SCD Type 2 snapshot, 79 data tests including financial reconciliation & enforced Data Contracts, 1 dbt unit test, 2 semantic models, 15 metrics, 1 exposure).
-- **Automated Test & MCP Eval Suite (`pytest`):** **25/25 PASS** covering deterministic data generation, Pandera contracts, AST SQL injection blocking, semantic compiler rules, dbt lineage tracing, and end-to-end async MCP tool/resource/prompt execution.
+- **Write-Audit-Publish (WAP) & Dead-Letter Queue:** Controlled invalid records (negative refunds, orphan `order_item_id`, negative inventory) are quarantined into `mart_quarantine_records` instead of corrupting semantic KPIs.
+- **Full Marts Governance:** **100% of `marts` models (6/6)** enforce `contract: {enforced: true}`, explicit `data_type`, `access: public`, and `group: platform`; `staging` and `intermediate` models are locked as `access: protected`.
+- **Incremental + BigQuery FinOps:** `fct_order_items` and `fct_daily_inventory` run as idempotent incremental models (`delete+insert`, `on_schema_change='fail'`, lookback window for late-arriving returns) with conditional BigQuery `partition_by` and `cluster_by`.
+- **Source Freshness & Anomaly Detection:** `loaded_at_field` + SLA thresholds (`warn_after: 24h`, `error_after: 48h`) in `_sources.yml` and daily order volume anomaly test (`assert_daily_order_volume_anomaly.sql`).
+- **Pre-commit Hooks:** [`.pre-commit-config.yaml`](./.pre-commit-config.yaml) runs `detect-private-key`, `ruff`, `sqlfluff`, and `terraform_fmt`.
 - **Static Quality Gates:** `ruff` (**0 errors**), `sqlfluff` (**0 errors**), `terraform fmt -check -recursive` (**0 errors**).
 
 ### Key Business Findings (from [`docs/assets/executive_summary.md`](./docs/assets/executive_summary.md))

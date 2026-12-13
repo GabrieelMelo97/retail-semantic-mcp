@@ -20,6 +20,7 @@ def test_dataset_generation_is_deterministic(tmp_path: Path) -> None:
     assert sum_a.order_items == sum_b.order_items
     assert sum_a.returns == sum_b.returns
     assert sum_a.duplicate_orders_injected == 25
+    assert sum_a.quarantine_anomalies_injected == 6
 
     df_a = pd.read_parquet(dir_a / "order_items.parquet")
     df_b = pd.read_parquet(dir_b / "order_items.parquet")

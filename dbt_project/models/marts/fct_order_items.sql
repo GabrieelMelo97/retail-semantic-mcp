@@ -1,3 +1,28 @@
+{{
+    config(
+        materialized='incremental',
+        unique_key='order_item_id',
+        incremental_strategy='delete+insert',
+        on_schema_change='fail',
+        partition_by={
+            'field': 'order_date',
+            'data_type': 'date',
+            'granularity': 'day'
+        } if target.type == 'bigquery' else none,
+        cluster_by=['channel_name', 'category'] if target.type == 'bigquery' else none,
+    )
+}}
+
+with economics as (
+    select * from {{ ref('int_order_item_economics') }}
+    {% if is_incremental() %}
+        where order_date >= (
+            select max(t.order_date) - interval {{ var('incremental_lookback_days') }} day
+            from {{ this }} as t
+        )
+    {% endif %}
+)
+
 select
     order_item_id,
     order_id,
@@ -27,4 +52,4 @@ select
     shipping_subsidy,
     gross_profit,
     contribution_margin
-from {{ ref('int_order_item_economics') }}
+from economics
