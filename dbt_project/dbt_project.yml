@@ -1,0 +1,35 @@
+name: "retail_semantic_mcp"
+version: "1.0.0"
+config-version: 2
+
+profile: "retail_semantic_mcp"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+vars:
+  raw_data_dir: "../data/raw"
+
+models:
+  retail_semantic_mcp:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
+
+snapshots:
+  retail_semantic_mcp:
+    +target_schema: snapshots
