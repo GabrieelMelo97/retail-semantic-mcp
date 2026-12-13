@@ -12,3 +12,7 @@ select
     cast(supplier_lead_time_days as integer) as supplier_lead_time_days,
     cast(unit_cogs as double) as unit_cogs
 from source
+where
+    cast(on_hand_units as integer) >= 0
+    and cast(in_transit_units as integer) >= 0
+    and cast(unit_cogs as double) > 0

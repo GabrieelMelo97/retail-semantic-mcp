@@ -5,6 +5,8 @@ models:
     description: >-
       Order line-item unit economics combining orders, items, channels, products, and
       pre-aggregated returns at 1:1 order_item_id grain to guarantee zero fan-out.
+    config:
+      access: protected
     columns:
       - name: order_item_id
         tests: [unique, not_null]
@@ -15,6 +17,8 @@ models:
     description: >-
       Daily inventory health enriched with 14-day sales velocity, Days of Inventory on Hand (DOH),
       risk tier, projected shortfall, and revenue at risk.
+    config:
+      access: protected
     columns:
       - name: snapshot_date
         tests: [not_null]
@@ -23,4 +27,35 @@ models:
       - name: stockout_risk_tier
         tests:
           - accepted_values:
-              values: ["critical", "warning", "healthy"]
+              arguments:
+                values: ["critical", "warning", "healthy"]
+
+unit_tests:
+  - name: test_inventory_stockout_risk_edge_cases
+    description: >-
+      Verify zero-velocity SKU avoids division by zero (DOH=999.0, healthy) and that
+      critical (<50% lead time) vs warning (<100% lead time) tiers classify accurately.
+    model: int_inventory_stockout_risk
+    given:
+      - input: ref('stg_daily_inventory')
+        rows:
+          - {snapshot_date: '2026-11-30', product_id: 'PRD-ZERO', warehouse_region: 'Southeast', on_hand_units: 10, in_transit_units: 0, reorder_point_units: 20, supplier_lead_time_days: 10, unit_cogs: 50.0}
+          - {snapshot_date: '2026-11-30', product_id: 'PRD-CRIT', warehouse_region: 'Southeast', on_hand_units: 4, in_transit_units: 0, reorder_point_units: 20, supplier_lead_time_days: 10, unit_cogs: 50.0}
+          - {snapshot_date: '2026-11-30', product_id: 'PRD-WARN', warehouse_region: 'Southeast', on_hand_units: 8, in_transit_units: 0, reorder_point_units: 20, supplier_lead_time_days: 10, unit_cogs: 50.0}
+      - input: ref('stg_products')
+        rows:
+          - {product_id: 'PRD-ZERO', sku: 'SKU-Z', product_name: 'Slow Mover', category: 'Home & Kitchen', brand: 'CasaCraft', list_price: 100.0, unit_cogs: 50.0, updated_at: '2026-11-01 00:00:00'}
+          - {product_id: 'PRD-CRIT', sku: 'SKU-C', product_name: 'Hot Item', category: 'Electronics', brand: 'NovaTech', list_price: 100.0, unit_cogs: 50.0, updated_at: '2026-11-01 00:00:00'}
+          - {product_id: 'PRD-WARN', sku: 'SKU-W', product_name: 'Warm Item', category: 'Sports', brand: 'ApexMotion', list_price: 100.0, unit_cogs: 50.0, updated_at: '2026-11-01 00:00:00'}
+      - input: ref('stg_orders')
+        rows:
+          - {order_id: 'ORD-1', customer_id: 'C1', channel_id: 'CH-1', order_date: '2026-11-28', order_timestamp: '2026-11-28 10:00:00', order_status: 'completed', ingested_at: '2026-11-28 10:05:00'}
+      - input: ref('int_order_item_economics')
+        rows:
+          - {product_id: 'PRD-CRIT', order_date: '2026-11-28', is_completed: 1, quantity: 14, net_revenue: 1400.0}
+          - {product_id: 'PRD-WARN', order_date: '2026-11-28', is_completed: 1, quantity: 14, net_revenue: 1400.0}
+    expect:
+      rows:
+        - {product_id: 'PRD-ZERO', days_of_inventory_on_hand: 999.0, stockout_risk_tier: 'healthy', projected_shortfall_units: 0.0, stockout_revenue_at_risk: 0.0}
+        - {product_id: 'PRD-CRIT', days_of_inventory_on_hand: 4.0, stockout_risk_tier: 'critical', projected_shortfall_units: 6.0, stockout_revenue_at_risk: 600.0}
+        - {product_id: 'PRD-WARN', days_of_inventory_on_hand: 8.0, stockout_risk_tier: 'warning', projected_shortfall_units: 2.0, stockout_revenue_at_risk: 200.0}

@@ -3,6 +3,8 @@ version: 2
 models:
   - name: stg_products
     description: "Cleaned product catalog with typed pricing and unit COGS."
+    config:
+      access: protected
     columns:
       - name: product_id
         tests: [unique, not_null]
@@ -12,10 +14,13 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ["Electronics", "Apparel", "Home & Kitchen", "Beauty", "Sports"]
+              arguments:
+                values: ["Electronics", "Apparel", "Home & Kitchen", "Beauty", "Sports"]
 
   - name: stg_channels
     description: "Sales channels with regional hierarchy and marketplace commission rates."
+    config:
+      access: protected
     columns:
       - name: channel_id
         tests: [unique, not_null]
@@ -23,10 +28,13 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ["Web Direct", "Mobile App", "Marketplace", "Physical Store"]
+              arguments:
+                values: ["Web Direct", "Mobile App", "Marketplace", "Physical Store"]
 
   - name: stg_orders
     description: "Deduplicated orders keeping the latest ingestion record per order_id."
+    config:
+      access: protected
     columns:
       - name: order_id
         tests: [unique, not_null]
@@ -34,16 +42,20 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('stg_channels')
-              field: channel_id
+              arguments:
+                to: ref('stg_channels')
+                field: channel_id
       - name: order_status
         tests:
           - not_null
           - accepted_values:
-              values: ["completed", "cancelled"]
+              arguments:
+                values: ["completed", "cancelled"]
 
   - name: stg_order_items
     description: "Typed order line-item records."
+    config:
+      access: protected
     columns:
       - name: order_item_id
         tests: [unique, not_null]
@@ -51,17 +63,23 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('stg_orders')
-              field: order_id
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
       - name: product_id
         tests:
           - not_null
           - relationships:
-              to: ref('stg_products')
-              field: product_id
+              arguments:
+                to: ref('stg_products')
+                field: product_id
 
   - name: stg_returns
-    description: "Customer return and refund events linked to order items."
+    description: >-
+      Validated customer return and refund events (WAP clean stream; negative refunds and
+      orphan order items are routed to mart_quarantine_records).
+    config:
+      access: protected
     columns:
       - name: return_id
         tests: [unique, not_null]
@@ -69,11 +87,16 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('stg_order_items')
-              field: order_item_id
+              arguments:
+                to: ref('stg_order_items')
+                field: order_item_id
 
   - name: stg_daily_inventory
-    description: "Daily warehouse inventory snapshots per product."
+    description: >-
+      Validated daily warehouse inventory snapshots per product (WAP clean stream;
+      negative stock rows are routed to mart_quarantine_records).
+    config:
+      access: protected
     columns:
       - name: snapshot_date
         tests: [not_null]
@@ -81,5 +104,6 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('stg_products')
-              field: product_id
+              arguments:
+                to: ref('stg_products')
+                field: product_id

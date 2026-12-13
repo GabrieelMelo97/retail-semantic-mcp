@@ -61,6 +61,32 @@ class OrderItemSchema(pa.DataFrameModel):
     unit_cogs: Series[float] = pa.Field(gt=0)
 
 
+class OrderSchema(pa.DataFrameModel):
+    order_id: Series[str] = pa.Field(unique=True)
+    customer_id: Series[str]
+    channel_id: Series[str]
+    order_status: Series[str] = pa.Field(isin=["completed", "cancelled"])
+
+
+class ReturnSchema(pa.DataFrameModel):
+    return_id: Series[str] = pa.Field(unique=True)
+    order_item_id: Series[str]
+    order_id: Series[str]
+    returned_quantity: Series[int] = pa.Field(gt=0)
+    refund_amount: Series[float] = pa.Field(ge=0)
+    return_reason: Series[str]
+
+
+class DailyInventorySchema(pa.DataFrameModel):
+    product_id: Series[str]
+    warehouse_region: Series[str] = pa.Field(isin=["Southeast", "South"])
+    on_hand_units: Series[int] = pa.Field(ge=0)
+    in_transit_units: Series[int] = pa.Field(ge=0)
+    reorder_point_units: Series[int] = pa.Field(gt=0)
+    supplier_lead_time_days: Series[int] = pa.Field(gt=0)
+    unit_cogs: Series[float] = pa.Field(gt=0)
+
+
 @dataclass(frozen=True)
 class GenerationSummary:
     """Row counts and anomaly statistics from synthetic generation."""
@@ -69,6 +95,7 @@ class GenerationSummary:
     channels: int
     orders_raw: int
     duplicate_orders_injected: int
+    quarantine_anomalies_injected: int
     order_items: int
     returns: int
     daily_inventory: int
@@ -80,6 +107,7 @@ class GenerationSummary:
             "channels": self.channels,
             "orders_raw": self.orders_raw,
             "duplicate_orders_injected": self.duplicate_orders_injected,
+            "quarantine_anomalies_injected": self.quarantine_anomalies_injected,
             "order_items": self.order_items,
             "returns": self.returns,
             "daily_inventory": self.daily_inventory,
@@ -379,14 +407,6 @@ def generate_retail_dataset(
                         )
                         return_seq += 1
 
-    # Inject 25 duplicate order rows with later ingested_at timestamps to test dbt deduplication
-    duplicate_count = 25
-    duplicate_samples = rng.sample(orders_rows, k=duplicate_count)
-    for orig in duplicate_samples:
-        dup = dict(orig)
-        dup["ingested_at"] = orig["ingested_at"] + timedelta(minutes=17)
-        orders_rows.append(dup)
-
     # Generate periodic daily inventory snapshots for the last 30 days
     inventory_rows: list[dict[str, Any]] = []
     inv_start = ref_date - timedelta(days=29)
@@ -421,10 +441,90 @@ def generate_retail_dataset(
                 }
             )
 
-    orders_df = pd.DataFrame(orders_rows)
+    # Validate clean business data against Pandera Data Contracts before injecting WAP anomalies
+    clean_orders_df = OrderSchema.validate(pd.DataFrame(orders_rows))
     order_items_df = OrderItemSchema.validate(pd.DataFrame(order_items_rows))
-    returns_df = pd.DataFrame(returns_rows)
-    inventory_df = pd.DataFrame(inventory_rows)
+    clean_returns_df = ReturnSchema.validate(pd.DataFrame(returns_rows))
+    clean_inventory_df = DailyInventorySchema.validate(pd.DataFrame(inventory_rows))
+
+    # Inject controlled Write-Audit-Publish (WAP) anomalies routed to mart_quarantine_records
+    quarantine_returns = pd.DataFrame(
+        [
+            {
+                "return_id": "RET-BAD-0001",
+                "order_item_id": order_items_rows[0]["order_item_id"],
+                "order_id": order_items_rows[0]["order_id"],
+                "return_date": ref_date - timedelta(days=5),
+                "returned_quantity": 1,
+                "refund_amount": -45.00,
+                "return_reason": "Size / Fit Issue",
+            },
+            {
+                "return_id": "RET-BAD-0002",
+                "order_item_id": order_items_rows[1]["order_item_id"],
+                "order_id": order_items_rows[1]["order_id"],
+                "return_date": ref_date - timedelta(days=3),
+                "returned_quantity": 1,
+                "refund_amount": -120.50,
+                "return_reason": "Damaged in Transit",
+            },
+            {
+                "return_id": "RET-ORPHAN-01",
+                "order_item_id": "OIT-99999991",
+                "order_id": "ORD-9999991",
+                "return_date": ref_date - timedelta(days=2),
+                "returned_quantity": 1,
+                "refund_amount": 89.90,
+                "return_reason": "Customer Changed Mind",
+            },
+            {
+                "return_id": "RET-ORPHAN-02",
+                "order_item_id": "OIT-99999992",
+                "order_id": "ORD-9999992",
+                "return_date": ref_date - timedelta(days=1),
+                "returned_quantity": 2,
+                "refund_amount": 210.00,
+                "return_reason": "Product Not as Described",
+            },
+        ]
+    )
+    quarantine_inventory = pd.DataFrame(
+        [
+            {
+                "snapshot_date": ref_date,
+                "product_id": "PRD-0001",
+                "warehouse_region": "Southeast",
+                "on_hand_units": -5,
+                "in_transit_units": 0,
+                "reorder_point_units": 55,
+                "supplier_lead_time_days": 12,
+                "unit_cogs": float(product_records[0]["unit_cogs"]),
+            },
+            {
+                "snapshot_date": ref_date,
+                "product_id": "PRD-0002",
+                "warehouse_region": "South",
+                "on_hand_units": -12,
+                "in_transit_units": 10,
+                "reorder_point_units": 55,
+                "supplier_lead_time_days": 14,
+                "unit_cogs": float(product_records[1]["unit_cogs"]),
+            },
+        ]
+    )
+    quarantine_anomalies_count = len(quarantine_returns) + len(quarantine_inventory)
+
+    # Inject 25 duplicate order rows with later ingested_at timestamps to test dbt deduplication
+    duplicate_count = 25
+    duplicate_samples = rng.sample(orders_rows, k=duplicate_count)
+    dup_rows = []
+    for orig in duplicate_samples:
+        dup = dict(orig)
+        dup["ingested_at"] = orig["ingested_at"] + timedelta(minutes=17)
+        dup_rows.append(dup)
+    orders_df = pd.concat([clean_orders_df, pd.DataFrame(dup_rows)], ignore_index=True)
+    returns_df = pd.concat([clean_returns_df, quarantine_returns], ignore_index=True)
+    inventory_df = pd.concat([clean_inventory_df, quarantine_inventory], ignore_index=True)
 
     # Guard against NaN in numerical outputs
     assert not math.isnan(float(order_items_df["unit_list_price"].sum()))
@@ -441,6 +541,7 @@ def generate_retail_dataset(
         channels=len(channels_df),
         orders_raw=len(orders_df),
         duplicate_orders_injected=duplicate_count,
+        quarantine_anomalies_injected=quarantine_anomalies_count,
         order_items=len(order_items_df),
         returns=len(returns_df),
         daily_inventory=len(inventory_df),

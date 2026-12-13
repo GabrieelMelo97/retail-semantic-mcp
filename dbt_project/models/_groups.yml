@@ -1,0 +1,15 @@
+version: 2
+
+groups:
+  - name: platform
+    owner:
+      name: "Data Platform & Analytics Engineering"
+      email: "gabrielmelo_@outlook.com"
+  - name: finance
+    owner:
+      name: "Finance & FP&A Analytics"
+      email: "gabrielmelo_@outlook.com"
+  - name: supply_chain
+    owner:
+      name: "Supply Chain & Merchandising Analytics"
+      email: "gabrielmelo_@outlook.com"

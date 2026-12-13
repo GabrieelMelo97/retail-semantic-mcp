@@ -33,6 +33,7 @@ async def test_mcp_server_registers_expected_tools_resources_prompts() -> None:
         "compare_metric_periods",
         "diagnose_margin_leakage",
         "analyze_stockout_risk",
+        "audit_quarantined_records",
         "inspect_metric_lineage",
         "run_governed_sql",
     }.issubset(tool_names)
@@ -134,3 +135,18 @@ async def test_mcp_sql_guardrail_blocks_injection_and_allows_marts() -> None:
         )
     )
     assert allowed["row_count"] == 4
+
+
+@pytest.mark.asyncio
+async def test_mcp_audit_quarantined_records() -> None:
+    server = create_mcp_server(get_settings())
+    payload = json.loads(
+        _extract_text(await server.call_tool("audit_quarantined_records", {"limit": 20}))
+    )
+    assert payload["total_quarantined_records"] == 6
+    reasons = {r["rejection_reason"] for r in payload["summary_by_reason"]}
+    assert {
+        "negative_refund_amount",
+        "orphan_order_item_id",
+        "negative_on_hand_units",
+    }.issubset(reasons)

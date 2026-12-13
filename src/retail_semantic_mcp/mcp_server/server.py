@@ -405,6 +405,53 @@ def create_mcp_server(
             return _format_json({"error": str(exc)})
 
     @server.tool()
+    def audit_quarantined_records(limit: int = 50) -> str:
+        """Inspect Write-Audit-Publish (WAP) records quarantined before publishing marts."""
+        started = time.perf_counter()
+        table_ref = (
+            "`mart_quarantine_records`"
+            if wh.backend == "bigquery"
+            else "main_marts.mart_quarantine_records"
+        )
+        safe_limit = max(1, min(int(limit), 200))
+        summary_sql = f"""
+        select
+            source_table,
+            rejection_reason,
+            count(*) as rejected_count
+        from {table_ref}
+        group by source_table, rejection_reason
+        order by rejected_count desc
+        """
+        detail_sql = f"""
+        select
+            source_table,
+            record_id,
+            rejection_reason,
+            event_date,
+            numeric_value,
+            detected_at
+        from {table_ref}
+        order by event_date desc, source_table asc
+        limit {safe_limit}
+        """
+        try:
+            summary_rows = wh.execute(summary_sql)
+            detail_rows = wh.execute(detail_sql)
+            total = sum(int(r["rejected_count"]) for r in summary_rows)
+            _audit_log("audit_quarantined_records", started, "ok", total_quarantined=total)
+            return _format_json(
+                {
+                    "total_quarantined_records": total,
+                    "summary_by_reason": summary_rows,
+                    "sample_records": detail_rows,
+                }
+            )
+        except Exception as exc:
+            _audit_log("audit_quarantined_records", started, "error", error=str(exc))
+            return _format_json({"error": str(exc)})
+
+    @server.tool()
     def inspect_metric_lineage(metric_name: str) -> str:
         """Inspect upstream dbt DAG lineage and Data Contract enforcement for a governed metric."""
         started = time.perf_counter()

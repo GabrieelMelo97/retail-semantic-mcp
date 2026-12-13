@@ -10,6 +10,7 @@ ALLOWED_MARTS_TABLES: frozenset[str] = frozenset(
         "fct_order_items",
         "fct_daily_inventory",
         "mart_channel_margin_daily",
+        "mart_quarantine_records",
         "dim_products",
         "dim_channels",
     }
